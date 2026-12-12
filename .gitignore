@@ -1,0 +1,39 @@
+# Provider credentials and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+service-account*.json
+
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Private local research and generated evidence
+data/
+.tavily/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.log
+evidence/*.db
+
+# Frontend dependencies, builds and test output
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+
+# Local operating system files
+.DS_Store

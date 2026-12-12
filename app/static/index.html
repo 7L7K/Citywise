@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent console</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #f6f6f4; color: #1d1d1b; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  header { grid-column: 1 / -1; }
+  h1 { font-size: 20px; margin: 0; } .muted { color: #6b6b66; font-size: 13px; }
+  textarea, select, input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+  .row { display: flex; gap: 8px; margin-top: 8px; } .row > * { flex: 1; }
+  button { font: inherit; padding: 9px 16px; border: 0; border-radius: 6px; background: #1d1d1b; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  section { background: #fff; border: 1px solid #e3e3df; border-radius: 8px; padding: 16px; min-width: 0; }
+  #trace { font: 12.5px/1.45 ui-monospace, monospace; max-height: 70vh; overflow: auto; white-space: pre-wrap; }
+  .call { color: #0b5cad; } .res { color: #2c7a3f; } .err { color: #b42318; } .think { color: #8a8a84; }
+  #answer { overflow-wrap: anywhere; } #answer a { color: #0b5cad; }
+  .src { font-size: 13px; } .tag { font-size: 11px; padding: 1px 6px; border-radius: 9px; background: #eee; margin-right: 6px; }
+  .read { background: #d8f0dd; } .seen { background: #fdf0d0; } .not { background: #fbdcdc; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Claude × Tavily agent console</h1>
+    <div class="muted" id="cfg">loading…</div>
+  </header>
+  <section>
+    <label>Objective</label>
+    <textarea id="objective" rows="3">What resources currently exist for entrepreneurs starting a business in Detroit?</textarea>
+    <label>Context (optional)</label>
+    <textarea id="context" rows="2" placeholder="Who is asking, constraints, what is already known"></textarea>
+    <div class="row">
+      <select id="workflow"></select>
+      <select id="model"><option>claude-fable-5-2</option><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option></select>
+      <select id="effort"><option>low</option><option>medium</option><option selected>high</option><option>xhigh</option></select>
+      <input id="turns" type="number" value="14" min="2" max="40" title="max turns">
+      <button id="go">Run</button>
+    </div>
+    <h3>Activity</h3>
+    <div id="trace"></div>
+  </section>
+  <section>
+    <h3>Answer</h3>
+    <div id="answer" class="muted">No run yet.</div>
+    <h3>Citation check</h3>
+    <div id="check" class="src"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+function md(s) { // tiny markdown: links, bold, headings, bullets, line breaks
+  return esc(s)
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank">$1</a>')
+    .replace(/(^|[\s(])(https?:\/\/[^\s)<]+)/g, '$1<a href="$2" target="_blank">$2</a>')
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/^#{1,4} (.*)$/gm, "<h4>$1</h4>")
+    .replace(/^\s*[-*] (.*)$/gm, "• $1").replace(/\n/g, "<br>");
+}
+fetch("/api/config").then(r => r.json()).then(c => {
+  $("cfg").textContent = `model ${c.model} · effort ${c.effort}`;
+  $("model").value = c.model; $("workflow").innerHTML = c.workflows.map(w => `<option>${w}</option>`).join("");
+});
+function line(cls, text) { const d = document.createElement("div"); d.className = cls; d.textContent = text; $("trace").appendChild(d); $("trace").scrollTop = 1e9; return d; }
+
+$("go").onclick = async () => {
+  $("go").disabled = true; $("trace").innerHTML = ""; $("answer").textContent = "Working…"; $("check").innerHTML = "";
+  const body = { objective: $("objective").value, context: $("context").value, workflow: $("workflow").value,
+                 effort: $("effort").value, model: $("model").value, max_turns: +$("turns").value };
+  const res = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = ""; let live = null, liveKind = null;
+  while (true) {
+    const { value, done } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i; while ((i = buf.indexOf("\n\n")) >= 0) {
+      const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+      const data = chunk.split("\n").find(l => l.startsWith("data: ")); if (!data) continue;
+      const ev = JSON.parse(data.slice(6));
+      if (ev.type === "text" || ev.type === "thinking") {
+        if (liveKind !== ev.type) { live = line(ev.type === "thinking" ? "think" : "", ev.type === "thinking" ? "💭 " : ""); liveKind = ev.type; }
+        live.textContent += ev.delta; continue;
+      }
+      liveKind = null;
+      if (ev.type === "turn") line("muted", `— turn ${ev.n} (${ev.t}s)`);
+      else if (ev.type === "tool_call") line("call", `→ ${ev.name} ${JSON.stringify(ev.input)}`);
+      else if (ev.type === "tool_result") line(ev.is_error ? "err" : "res", `← ${ev.name} ${ev.is_error ? ev.error : (ev.summary.count ?? "") + " results"} ${ev.urls.slice(0, 4).join("  ")}`);
+      else if (ev.type === "error" || ev.type === "notice") line("err", `! ${ev.message}`);
+      else if (ev.type === "final") {
+        const r = ev.result; $("answer").innerHTML = md(r.answer_markdown);
+        const c = r.citation_check || {};
+        $("check").innerHTML = `grounded ratio: <b>${c.grounded_ratio}</b><br>` +
+          (c.read || []).map(u => `<div><span class="tag read">read</span>${esc(u)}</div>`).join("") +
+          (c.seen_only || []).map(u => `<div><span class="tag seen">snippet</span>${esc(u)}</div>`).join("") +
+          (c.not_retrieved || []).map(u => `<div><span class="tag not">not retrieved</span>${esc(u)}</div>`).join("");
+      } else if (ev.type === "run_finished") line("muted", `done: ${ev.status} · ${JSON.stringify(ev.stats)} · run ${ev.run_id}`);
+    }
+  }
+  $("go").disabled = false;
+};
+</script>
+</body>
+</html>
