@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Citywise | Detroit demo</title>
+<meta name="description" content="See how Citywise follows local evidence to find opportunities you might never think to search for.">
+<style>
+*{box-sizing:border-box}body{background:#f9f6ed;color:#113c36;margin:0;padding:clamp(16px,3vw,46px) 4vw;font:16px/1.45 system-ui,sans-serif}main{width:min(1120px,100%,calc(144vh - 225px));min-width:min(100%,320px);margin:auto}header,footer,nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}header{margin-bottom:16px}h1{font:600 clamp(30px,4vw,44px) Georgia,serif;margin:0;letter-spacing:-.05em}h1::before{content:'✳';color:#ae4d2e;margin-right:9px;font:normal .8em system-ui}a{color:inherit;text-underline-offset:4px}nav a{text-decoration:none;padding:6px 12px;border-radius:50px;font-size:14px}nav a[aria-current=true]{background:#113c36;color:#fff}video{width:100%;display:block;aspect-ratio:16/9;border-radius:6px;background:#113c36}footer{margin-top:16px;font-size:14px}p{margin:0;color:#425b52;font-size:13px}footer div{display:flex;gap:16px}
+</style></head>
+<body><main><header><h1>Citywise</h1><nav><a href="./" id="full" aria-current="true">Full demo · 1:16</a><a href="?short" id="short">Quick tour · 0:59</a></nav></header>
+<video controls playsinline preload="metadata" poster="cover.jpg" src="citywise.mp4" aria-label="Citywise narrated product demo in Detroit"></video>
+<footer><p>Detroit · December 12, 2026 · Recorded research replay with synthetic narration</p><div><a href="citywise.mp4" download id="download">Download MP4</a><a href="https://github.com/7L7K/Citywise">View source</a></div></footer></main>
+<script>if(new URLSearchParams(location.search).has('short')){document.querySelector('video').src='short.mp4';document.getElementById('download').href='short.mp4';document.getElementById('full').removeAttribute('aria-current');document.getElementById('short').setAttribute('aria-current','true')}</script>
+</body></html>
